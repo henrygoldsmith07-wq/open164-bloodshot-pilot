@@ -20,6 +20,7 @@ jobs:
             clang clang-20 zlib1g-dev rsync unzip curl xz-utils \
             libfribidi-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
             libpng-dev libcairo2-dev libexif-dev libglu1-mesa-dev libicu-dev pkg-config \
+            libwayland-dev libxkbcommon-dev libxcb1-dev libxcb-randr0-dev libdbus-1-dev \
             mesa-vulkan-drivers libvulkan1 vulkan-tools \
             fonts-noto-core fonts-dejavu-core fonts-liberation
           clang-20 --version | head -n 1
