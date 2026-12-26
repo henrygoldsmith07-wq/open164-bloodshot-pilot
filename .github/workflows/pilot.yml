@@ -1,0 +1,141 @@
+name: bloodshot-pilot
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools, Vulkan (lavapipe) and fonts
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+            clang clang-20 zlib1g-dev rsync unzip curl xz-utils \
+            libfribidi-dev libfreetype-dev libharfbuzz-dev libfontconfig-dev \
+            libpng-dev libcairo2-dev libexif-dev libglu1-mesa-dev libicu-dev pkg-config \
+            mesa-vulkan-drivers libvulkan1 vulkan-tools \
+            fonts-noto-core fonts-dejavu-core fonts-liberation
+          clang-20 --version | head -n 1
+          ls /usr/share/vulkan/icd.d/ || true
+          vulkaninfo --summary 2>&1 | head -n 30 || true
+
+      - name: Clone bloodshot (dev)
+        run: git clone --depth 1 --branch dev https://github.com/anomalyco/bloodshot.git bloodshot
+
+      - name: Install pinned Blood 0.0.23 toolchain and pkg/
+        run: |
+          set -euo pipefail
+          cd bloodshot
+          bash scripts/install-toolchain.sh
+          tc_dir="$PWD/.toolchain/blood-0.0.23-f3fc22cb0"
+          test -x "$tc_dir/bin/blood"
+          test -d "$PWD/pkg/ui/linux"
+          cache_dir="$RUNNER_TEMP/blood-cache"
+          rm -rf "$cache_dir"; mkdir -m 700 "$cache_dir"
+          echo "BLOOD_BIN=$tc_dir/bin/blood" >> "$GITHUB_ENV"
+          echo "BLOOD_STD_STORE=$tc_dir/bin/std-store" >> "$GITHUB_ENV"
+          echo "BLOOD_CACHE_DIR=$cache_dir" >> "$GITHUB_ENV"
+          echo "CC=clang-20" >> "$GITHUB_ENV"
+          echo "BLOOD_CC=clang-20" >> "$GITHUB_ENV"
+          echo "BLOODSHOT_WGPU_BACKEND=vulkan" >> "$GITHUB_ENV"
+          echo "FONTCONFIG_FILE=$PWD/scripts/fonts-linux.conf" >> "$GITHUB_ENV"
+          if [ -f /usr/share/vulkan/icd.d/lvp_icd.x86_64.json ]; then
+            echo "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json" >> "$GITHUB_ENV"
+            echo "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json" >> "$GITHUB_ENV"
+          fi
+
+      - name: Download wgpu-native and FFmpeg 8.1
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/wgpu" "$RUNNER_TEMP/ffmpeg"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/wgpu.zip" \
+            https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
+          unzip -q "$RUNNER_TEMP/wgpu.zip" 'include/webgpu/*' 'lib/*' -d "$RUNNER_TEMP/wgpu"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/ffmpeg.tar.xz" \
+            https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-11-30-12-45/ffmpeg-n8.1.3-1018-g945159fc5b-linux64-gpl-shared-8.1.tar.xz
+          tar -xJf "$RUNNER_TEMP/ffmpeg.tar.xz" -C "$RUNNER_TEMP/ffmpeg" --strip-components=1 \
+            --wildcards '*/include/*' '*/lib/*.so*' '*/bin/ffmpeg' '*/bin/ffprobe'
+          sudo cp -a "$RUNNER_TEMP/ffmpeg/include/." /usr/local/include/
+          sudo cp -a "$RUNNER_TEMP/ffmpeg/lib/lib"*.so* /usr/local/lib/
+          sudo cp -a "$RUNNER_TEMP/wgpu/include/." /usr/local/include/
+          sudo cp -a "$RUNNER_TEMP/wgpu/lib/libwgpu_native."* /usr/local/lib/
+          sudo ldconfig
+          echo "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"
+
+      - name: Copy film into the checkout
+        run: cp films/signal_pilot.blood bloodshot/src/examples/studies/signal_pilot.blood
+
+      - name: Build film (timed)
+        run: |
+          set -euo pipefail
+          cd bloodshot
+          mkdir -p out
+          t0=$(date +%s%3N)
+          ./scripts/bloodshot build signal_pilot
+          t1=$(date +%s%3N)
+          echo "build_ms=$((t1 - t0))" | tee out/timings.txt
+          ls -la target/signal_pilot | tee -a out/timings.txt
+          file target/signal_pilot | tee -a out/timings.txt
+          ldd target/signal_pilot | tee -a out/timings.txt || true
+
+      - name: Verify on CPU (lint)
+        run: |
+          set -euo pipefail
+          cd bloodshot
+          t0=$(date +%s%3N)
+          ./scripts/bloodshot verify signal_pilot --json > out/verify.json 2> out/verify.err || true
+          t1=$(date +%s%3N)
+          echo "verify_ms=$((t1 - t0))" | tee -a out/timings.txt
+          head -c 1200 out/verify.json; echo
+          tail -c 600 out/verify.err || true
+
+      - name: Render stills (timed)
+        run: |
+          set -euo pipefail
+          cd bloodshot
+          t0=$(date +%s%3N)
+          ./target/signal_pilot --stills out/still --at f0,f15,f30,f45,f60,f75,f90,f119 --json > out/stills.json
+          t1=$(date +%s%3N)
+          echo "stills_ms=$((t1 - t0))" | tee -a out/timings.txt
+          ls -la out/still | head -20
+
+      - name: Render film (timed)
+        run: |
+          set -euo pipefail
+          cd bloodshot
+          t0=$(date +%s%3N)
+          ./scripts/bloodshot render signal_pilot out/signal_pilot.mp4 --backend ffmpeg
+          t1=$(date +%s%3N)
+          echo "render_ms=$((t1 - t0))" | tee -a out/timings.txt
+          ls -la out/signal_pilot.mp4
+          ffprobe -v error -count_frames -show_entries stream=index,codec_name,codec_type,width,height,pix_fmt,avg_frame_rate,nb_read_frames,duration -of json out/signal_pilot.mp4 | tee out/ffprobe.json
+
+      - name: Decode and QA
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          cd bloodshot
+          mkdir -p out/qa-frames
+          ffmpeg -v error -xerror -nostdin -i out/signal_pilot.mp4 -map 0:v:0 -fps_mode passthrough -start_number 0 'out/qa-frames/%06d.png'
+          ffmpeg -v error -xerror -nostdin -i out/signal_pilot.mp4 -map 0:a:0 -c:a pcm_s16le out/mix.wav || true
+          ./scripts/bloodshot qa --frames out/qa-frames --fps 30 --audio out/mix.wav --json > out/qa.json 2> out/qa.err || true
+          head -c 1500 out/qa.json; echo
+          tail -c 400 out/qa.err || true
+
+      - name: Upload artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bloodshot-pilot-output
+          path: |
+            bloodshot/out/
+            bloodshot/target/signal_pilot
+            bloodshot/target/signal_pilot.wav
+          if-no-files-found: warn

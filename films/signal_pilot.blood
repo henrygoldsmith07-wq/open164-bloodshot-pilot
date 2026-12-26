@@ -1,0 +1,245 @@
+/// Signal. A vertical 1080x1920 ident: a pulse climbs a spine of cells and lights the title.
+namespace bloodshot.signal_pilot
+
+priv const INK: ui.Color = ui.Color.srgb(9u8, 11u8, 16u8, 1.0)
+priv const DULL: ui.Color = ui.Color.srgb(58u8, 66u8, 80u8, 1.0)
+priv const WARM: ui.Color = ui.Color.srgb(255u8, 138u8, 64u8, 1.0)
+priv const HOT: ui.Color = ui.Color.srgb(255u8, 214u8, 150u8, 1.0)
+priv const PAPER: ui.Color = ui.Color.srgb(246u8, 240u8, 226u8, 1.0)
+priv const TEAL: ui.Color = ui.Color.srgb(64u8, 196u8, 190u8, 1.0)
+priv const TOP_BG: ui.Color = ui.Color.srgb(17u8, 22u8, 33u8, 1.0)
+priv const BOT_BG: ui.Color = ui.Color.srgb(5u8, 7u8, 11u8, 1.0)
+
+priv const CX: f32 = 540.0
+priv const CELLS: u32 = 13u32
+priv const CELL_W: f32 = 168.0
+priv const CELL_H: f32 = 36.0
+priv const CELL_GAP: f32 = 76.0
+priv const SPINE_BOTTOM: f32 = 1480.0
+priv const SPINE_TOP: f32 = 568.0
+priv const TRAVEL: f32 = 912.0
+
+priv fn clock() -> bloodshot.BeatGrid { bloodshot.BeatGrid.new(120.0) }
+
+priv fn cell_y(i: u32) -> f32 { SPINE_BOTTOM - i.to_f32() * CELL_GAP }
+
+priv fn pulse_y(t: u64) -> f32 {
+    let g = clock()
+    let start = g.beat_ns(1)
+    let end = g.beat_ns(4)
+    let u = bloodshot.ramp(t, start, end - start)
+    SPINE_BOTTOM - TRAVEL * u * u
+}
+
+priv fn cell_light_ns(i: u32) -> u64 {
+    let frac = i.to_f32() / (CELLS - 1u32).to_f32()
+    let u = std.f32.sqrt(frac)
+    bloodshot.ms(500) + (u * 1500000000.0).to_u64()
+}
+
+priv fn disc(mut view: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, r: f32, ink: ui.Color) {
+    let rect = ui.Rect.new(x - r, y - r, 2.0 * r, 2.0 * r)
+    let _ = bloodshot.draw_panel_spec(mut view, key, rect, bloodshot.PanelSpec { radius: r, fill: ink })
+}
+
+priv fn pill(mut view: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w: f32, h: f32, r: f32, fill: ui.Color, border: ui.Color, border_w: f32) {
+    let rect = ui.Rect.new(x, y, w, h)
+    let _ = bloodshot.draw_panel_spec(mut view, key, rect, bloodshot.PanelSpec { radius: r, fill: fill, border: border, border_w: border_w })
+}
+
+@derive(Copy)
+pub struct Signal {
+    pub title_tb: bloodshot.TypeBox
+    pub sub_tb: bloodshot.TypeBox
+    pub badge_tb: bloodshot.TypeBox
+    pub foot_tb: bloodshot.TypeBox
+    pub tag_tb: bloodshot.TypeBox
+}
+
+impl bloodshot.Painter for Signal {
+    fn draw(r: Signal, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let g = clock()
+        let hit = g.beat_ns(4)
+        let root_st = v.style(ui.Style { bg: .Some(INK) })
+        v.stack("root", ui.Box { style: root_st, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.apple_dark())
+
+            // 1. Background: four stacked bands, top lighter than bottom.
+            for i in 0..4u32 {
+                let u = i.to_f32() / 3.0
+                let col = bloodshot.mix_color(TOP_BG, BOT_BG, u)
+                let _ = bloodshot.draw_panel_spec(mut v, "bg$i", ui.Rect.new(0.0, i.to_f32() * 480.0, 1080.0, 482.0), bloodshot.PanelSpec { fill: col })
+            }
+
+            // 2. Dot grid.
+            for row in 0..13u32 {
+                for col in 0..7u32 {
+                    let x = 90.0 + col.to_f32() * 150.0
+                    let y = 150.0 + row.to_f32() * 135.0
+                    disc(mut v, "dot${row}_${col}", x, y, 2.0, bloodshot.with_alpha(DULL, 0.22))
+                }
+            }
+
+            // 3. Ambient pools behind the spine.
+            disc(mut v, "pool_a", CX, 1024.0, 430.0, bloodshot.with_alpha(ui.Color.srgb(28u8, 48u8, 72u8, 1.0), 0.22))
+            disc(mut v, "pool_b", CX, 1024.0, 250.0, bloodshot.with_alpha(ui.Color.srgb(40u8, 70u8, 96u8, 1.0), 0.18))
+
+            // 4. Spine rail.
+            let _ = bloodshot.draw_panel_spec(mut v, "rail", ui.Rect.new(CX - 1.5, SPINE_TOP - 20.0, 3.0, TRAVEL + 40.0), bloodshot.PanelSpec { radius: 1.5, fill: bloodshot.with_alpha(DULL, 0.55) })
+
+            // 5. Cells.
+            for i in 0..CELLS {
+                let y = cell_y(i)
+                let t_i = cell_light_ns(i)
+                let on = bloodshot.ramp(t, t_i, bloodshot.ms(90))
+                let spark = bloodshot.ramp(t, t_i, bloodshot.ms(30)) * bloodshot.flash(t, t_i, bloodshot.ms(460))
+                let top_spark = if i == CELLS - 1u32 { bloodshot.flash(t, hit, bloodshot.ms(900)) } else { 0.0 }
+                let base = bloodshot.mix_color(DULL, WARM, on)
+                let col = bloodshot.mix_color(bloodshot.mix_color(base, HOT, spark), PAPER, top_spark * 0.85)
+                let glow_a = on * 0.16 + spark * 0.20 + top_spark * 0.30
+                if glow_a > 0.004 {
+                    pill(mut v, "glow$i", CX - CELL_W * 0.5 - 16.0, y - CELL_H * 0.5 - 16.0, CELL_W + 32.0, CELL_H + 32.0, (CELL_H + 32.0) * 0.5, bloodshot.with_alpha(WARM, glow_a), ui.Color.clear(), 0.0)
+                }
+                let tick_a = 0.35 + 0.55 * on
+                let tick_col = bloodshot.mix_color(bloodshot.with_alpha(DULL, tick_a), WARM, on)
+                let _ = bloodshot.draw_panel_spec(mut v, "tickL$i", ui.Rect.new(CX - CELL_W * 0.5 - 30.0, y - 1.5, 16.0, 3.0), bloodshot.PanelSpec { radius: 1.5, fill: tick_col })
+                let _ = bloodshot.draw_panel_spec(mut v, "tickR$i", ui.Rect.new(CX + CELL_W * 0.5 + 14.0, y - 1.5, 16.0, 3.0), bloodshot.PanelSpec { radius: 1.5, fill: tick_col })
+                let border = bloodshot.mix_color(bloodshot.with_alpha(ui.Color.srgb(96u8, 108u8, 128u8, 1.0), 0.45), HOT, on * 0.8)
+                pill(mut v, "cell$i", CX - CELL_W * 0.5, y - CELL_H * 0.5, CELL_W, CELL_H, CELL_H * 0.5, col, border, 1.5)
+                let _ = bloodshot.draw_panel_spec(mut v, "hi$i", ui.Rect.new(CX - CELL_W * 0.5 + 14.0, y - CELL_H * 0.5 + 6.0, CELL_W - 28.0, 3.0), bloodshot.PanelSpec { radius: 1.5, fill: bloodshot.with_alpha(PAPER, 0.10 + 0.35 * on) })
+            }
+
+            // 6. Pulse.
+            let live = bloodshot.ramp(t, g.beat_ns(1), bloodshot.ms(60)) * (1.0 - bloodshot.ramp(t, hit, bloodshot.ms(140)))
+            if live > 0.002 {
+                let py = pulse_y(t)
+                disc(mut v, "pulse_glow", CX, py, 72.0, bloodshot.with_alpha(WARM, 0.16 * live))
+                disc(mut v, "pulse_glow2", CX, py, 40.0, bloodshot.with_alpha(HOT, 0.22 * live))
+                for k in 1..9u32 {
+                    let back = g.beat_ns(1) + (k.to_f32() * 26000000.0).to_u64()
+                    let ty = if t > back { pulse_y(t - back) } else { SPINE_BOTTOM }
+                    let tr = 20.0 - k.to_f32() * 1.6
+                    let ta = (0.42 - k.to_f32() * 0.045) * live
+                    if ta > 0.004 {
+                        disc(mut v, "trail$k", CX, ty, tr, bloodshot.with_alpha(WARM, ta))
+                    }
+                }
+                disc(mut v, "pulse_core", CX, py, 21.0, bloodshot.with_alpha(HOT, live))
+                disc(mut v, "pulse_hot", CX, py, 11.0, bloodshot.with_alpha(PAPER, live))
+            }
+
+            // 7. Particles.
+            for k in 0..18u32 {
+                let tk = bloodshot.ms(500) + (k.to_f32() * 83333333.0).to_u64()
+                if t >= tk {
+                    let age = (t - tk).to_f32() / 1000000000.0
+                    let fade = 1.0 - bloodshot.ramp(t, tk + bloodshot.ms(140), bloodshot.ms(520))
+                    let a = fade * 0.85
+                    if a > 0.01 {
+                        let ang = k.to_f32() * 2.399963
+                        let spd = 92.0 + (k % 3u32).to_f32() * 38.0
+                        let reach = spd * age * (1.0 + age * 0.9)
+                        let px = CX + std.f32.cos(ang) * reach
+                        let py2 = pulse_y(tk) + std.f32.sin(ang) * reach * 0.62 - 26.0 * age
+                        let pr = std.num.max<f32>(2.5, 6.0 - age * 3.5)
+                        let pcol = if k % 2u32 == 0u32 { HOT } else { WARM }
+                        disc(mut v, "part$k", px, py2, pr, bloodshot.with_alpha(pcol, a))
+                    }
+                }
+            }
+
+            // 8. Contact rings.
+            if t >= hit {
+                let ru = bloodshot.ramp(t, hit, bloodshot.ms(760))
+                if ru < 1.0 {
+                    let rr = 34.0 + 300.0 * ru
+                    let ra = (1.0 - ru) * 0.9
+                    let rc = bloodshot.mix_color(HOT, WARM, ru)
+                    let _ = bloodshot.draw_panel_spec(mut v, "ring_a", ui.Rect.new(CX - rr, SPINE_TOP - rr, 2.0 * rr, 2.0 * rr), bloodshot.PanelSpec { radius: rr, fill: ui.Color.clear(), border: bloodshot.with_alpha(rc, ra), border_w: 5.0 * (1.0 - ru) + 1.0 })
+                }
+                let ru2 = bloodshot.ramp(t, hit + bloodshot.ms(130), bloodshot.ms(760))
+                if t >= hit + bloodshot.ms(130) && ru2 < 1.0 {
+                    let rr2 = 28.0 + 220.0 * ru2
+                    let ra2 = (1.0 - ru2) * 0.55
+                    let _ = bloodshot.draw_panel_spec(mut v, "ring_b", ui.Rect.new(CX - rr2, SPINE_TOP - rr2, 2.0 * rr2, 2.0 * rr2), bloodshot.PanelSpec { radius: rr2, fill: ui.Color.clear(), border: bloodshot.with_alpha(TEAL, ra2), border_w: 3.0 * (1.0 - ru2) + 1.0 })
+                }
+            }
+
+            // 9. Corner tags.
+            bloodshot.draw_text_reveal(mut v, mut stage, "tag_l", "OPEN-164 · PILOT", bloodshot.AlignX.Left(72.0), bloodshot.AlignY.CapCenter(112.0), r.tag_tb, bloodshot.with_alpha(PAPER, 0.55), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t)
+            bloodshot.draw_text_reveal(mut v, mut stage, "tag_r", "1080×1920 · 30 FPS", bloodshot.AlignX.Right(1008.0), bloodshot.AlignY.CapCenter(112.0), r.tag_tb, bloodshot.with_alpha(PAPER, 0.55), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t)
+
+            // 10. Headline.
+            bloodshot.draw_text_reveal(mut v, mut stage, "title", "SIGNAL", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(300.0), r.title_tb, PAPER, bloodshot.TextReveal.KerningSnap { at_ns: hit, dur_ns: bloodshot.ms(560), spread_em: 0.26, hot: HOT }, bloodshot.RevealAccent.flash(hit, HOT, bloodshot.ms(420)), t)
+
+            // 11. Subhead.
+            bloodshot.draw_text_reveal(mut v, mut stage, "sub", "ONE BINARY · 120 FRAMES", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(430.0), r.sub_tb, bloodshot.with_alpha(PAPER, 0.92), bloodshot.TextReveal.InkSweep { at_ns: g.beat_ns(5), dur_ns: bloodshot.ms(560), hot: HOT }, bloodshot.RevealAccent.none(), t)
+
+            // 12. Badge pill + text.
+            let badge_on = bloodshot.ramp(t, g.beat_ns(5) - bloodshot.ms(60), bloodshot.ms(260))
+            if badge_on > 0.004 {
+                pill(mut v, "badge", CX - 236.0, 1604.0, 472.0, 64.0, 32.0, bloodshot.with_alpha(ui.Color.srgb(20u8, 27u8, 38u8, 1.0), 0.92 * badge_on), bloodshot.with_alpha(TEAL, 0.65 * badge_on), 2.0)
+            }
+            bloodshot.draw_text_reveal(mut v, mut stage, "badge_t", "BLOODSHOT 0.1.1 · MIT", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(1636.0), r.badge_tb, PAPER, bloodshot.TextReveal.RollUp { at_ns: g.beat_ns(5), sp: bloodshot.spring_snappy(), lift_em: 0.9 }, bloodshot.RevealAccent.none(), t)
+
+            // 13. Footer.
+            bloodshot.draw_text_reveal(mut v, mut stage, "foot", "Rendered in Blood · no runtime", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(1742.0), r.foot_tb, bloodshot.with_alpha(PAPER, 0.62), bloodshot.TextReveal.RollUp { at_ns: g.beat_ns(6), sp: bloodshot.spring_snappy(), lift_em: 0.9 }, bloodshot.RevealAccent.none(), t)
+        }
+    }
+}
+
+pub fn signal_pilot_scene() -> bloodshot.Scene<Signal> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let g = clock()
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Standby")
+    seq.seek(g.beat_ns(1))
+    let _ = seq.beat("Launch")
+    seq.seek(g.beat_ns(4))
+    let _ = seq.beat("Contact")
+    seq.seek(g.beat_ns(5))
+    let _ = seq.beat("Subhead")
+    seq.seek(g.beat_ns(6))
+    let _ = seq.beat("Footer")
+    seq.seek(g.beat_ns(8))
+    let track = audio.sfx.Track.new(g.beat_ns(8), 48000u32)
+    track.add_harmonic_tick(g.beat_s(1), 440.0, -0.30, -20.0)
+    track.add_anticipation_riser(g.beat_s(4), 0.9, -22.0)
+    track.add_cinema_impact(g.beat_s(4), 1.0, -11.0)
+    track.add_harmonic_tick(g.beat_s(4), 660.0, 0.0, -9.0)
+    track.add_harmonic_tick(g.beat_s(5), 880.0, 0.30, -18.0)
+    track.add_harmonic_tick(g.beat_s(6), 1100.0, -0.25, -22.0)
+    track.add_harmonic_tick(g.beat_s(7), 1320.0, 0.25, -24.0)
+    let path = "target/signal_pilot.wav"
+    bloodshot.write_wav_i16(path, track.master_clean(-21.5, -2.5))?
+    bloodshot.Scene<Signal> {
+        title: "Signal"
+        duration_ns: g.beat_ns(8)
+        tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(1080u32)
+            height_px: bloodshot.EvenPx(1920u32)
+            fps: bloodshot.Fps(30u32)
+            scale: bloodshot.BackingScale.OneX
+            shutter_samples: bloodshot.SubSamples(8u8)
+            shutter_deg: bloodshot.ShutterDeg(180u16)
+        }
+        rig: Signal {
+            title_tb: bloodshot.TypeBox.measure(156.0, ui.FACE_SEMIBOLD)
+            sub_tb: bloodshot.TypeBox.measure(34.0, ui.FACE_MEDIUM)
+            badge_tb: bloodshot.TypeBox.measure(26.0, ui.FACE_MEDIUM)
+            foot_tb: bloodshot.TypeBox.measure(24.0, ui.FACE_REGULAR)
+            tag_tb: bloodshot.TypeBox.measure(22.0, ui.FACE_MEDIUM)
+        }
+        auto_glide: true
+        audio: [bloodshot.AudioClip.single(path)]
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(signal_pilot_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln("Signal: ${e.detail}"); 1u8 }
+        }
+    }
+}
