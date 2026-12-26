@@ -47,7 +47,6 @@ priv fn pill(mut view: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, 
     let _ = bloodshot.draw_panel_spec(mut view, key, rect, bloodshot.PanelSpec { radius: r, fill: fill, border: border, border_w: border_w })
 }
 
-@derive(Copy)
 pub struct Signal {
     pub title_tb: bloodshot.TypeBox
     pub sub_tb: bloodshot.TypeBox
