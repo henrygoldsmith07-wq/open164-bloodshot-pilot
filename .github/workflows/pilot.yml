@@ -70,7 +70,10 @@ jobs:
           echo "$RUNNER_TEMP/ffmpeg/bin" >> "$GITHUB_PATH"
 
       - name: Copy film into the checkout
-        run: cp films/signal_pilot.blood bloodshot/src/examples/studies/signal_pilot.blood
+        run: |
+          mkdir -p bloodshot/src/examples/studies bloodshot/out/still
+          cp films/signal_pilot.blood bloodshot/src/examples/studies/signal_pilot.blood
+          ls -la bloodshot/src/examples/studies/
 
       - name: Build film (timed)
         run: |
