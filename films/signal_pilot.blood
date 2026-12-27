@@ -62,9 +62,9 @@ priv fn soft_disc(mut view: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: 
 
 priv fn soft_pill(mut view: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w: f32, h: f32, ink: ui.Color, alpha: f32) {
     if alpha <= 0.002 { return }
-    for k in 0..3u32 {
-        let grow = 8.0 + k.to_f32() * 12.0
-        let a = alpha * (0.34 - k.to_f32() * 0.09)
+    for k in 0..5u32 {
+        let grow = 6.0 + k.to_f32() * 9.0
+        let a = alpha * (0.22 - k.to_f32() * 0.035)
         pill(mut view, "${key}_$k", x - grow, y - grow, w + 2.0 * grow, h + 2.0 * grow, (h + 2.0 * grow) * 0.5, bloodshot.with_alpha(ink, a), ui.Color.clear(), 0.0)
     }
 }
@@ -105,6 +105,8 @@ impl bloodshot.Painter for Signal {
         let b1 = g.beat_ns(1)
         let hit = g.beat_ns(4)
         let climb = bloodshot.ramp(t, b1, hit - b1)
+        let secs = if t > hit { (t - hit).to_f32() / 1000000000.0 } else { 0.0 }
+        let breath = 0.5 - 0.5 * std.f32.cos(secs * 6.2831853)
         let root_st = v.style(ui.Style { bg: .Some(INK) })
         v.stack("root", ui.Box { style: root_st, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
             stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.apple_dark())
@@ -138,15 +140,15 @@ impl bloodshot.Painter for Signal {
             }
 
             // 4. Ambient pools: soft radial falloff.
-            soft_disc(mut v, "pool_a", CX, 1024.0, 470.0, POOL_A, 0.42, 14)
-            soft_disc(mut v, "pool_b", CX, 1024.0, 290.0, POOL_B, 0.34, 10)
+            soft_disc(mut v, "pool_a", CX, 1024.0, 470.0, POOL_A, 0.42, 22)
+            soft_disc(mut v, "pool_b", CX, 1024.0, 290.0, POOL_B, 0.34, 16)
 
             // 5. Top glow: wakes as the pulse climbs, flashes at contact.
-            let top_a = 0.10 + 0.22 * climb + 0.30 * bloodshot.flash(t, hit, bloodshot.ms(900))
-            soft_disc(mut v, "top_glow", CX, 300.0, 430.0, POOL_B, top_a, 12)
+            let top_a = 0.10 + 0.22 * climb + 0.30 * bloodshot.flash(t, hit, bloodshot.ms(900)) + 0.10 * breath
+            soft_disc(mut v, "top_glow", CX, 300.0, 430.0, POOL_B, top_a, 18)
 
             // 6. Floor glow: warms with the lit cells.
-            soft_disc(mut v, "floor_glow", CX, 1490.0, 320.0, WARM, 0.08 + 0.26 * climb, 10)
+            soft_disc(mut v, "floor_glow", CX, 1490.0, 320.0, WARM, 0.08 + 0.26 * climb + 0.12 * breath, 24)
 
             // 7. Spine rail.
             let _ = bloodshot.draw_panel_spec(mut v, "rail", ui.Rect.new(CX - 1.5, SPINE_TOP - 20.0, 3.0, TRAVEL + 40.0), bloodshot.PanelSpec { radius: 1.5, fill: bloodshot.with_alpha(DULL, 0.55) })
@@ -175,8 +177,8 @@ impl bloodshot.Painter for Signal {
             let live = bloodshot.ramp(t, b1, bloodshot.ms(60)) * (1.0 - bloodshot.ramp(t, hit, bloodshot.ms(140)))
             if live > 0.002 {
                 let py = pulse_y(t)
-                soft_disc(mut v, "pulse_glow", CX, py, 96.0, WARM, 0.46 * live, 8)
-                soft_disc(mut v, "pulse_halo", CX, py, 46.0, HOT, 0.55 * live, 6)
+                soft_disc(mut v, "pulse_glow", CX, py, 96.0, WARM, 0.46 * live, 10)
+                soft_disc(mut v, "pulse_halo", CX, py, 46.0, HOT, 0.55 * live, 8)
                 for k in 1..9u32 {
                     let back = b1 + (k.to_f32() * 26000000.0).to_u64()
                     let ty = if t > back { pulse_y(t - back) } else { SPINE_BOTTOM }
@@ -212,15 +214,15 @@ impl bloodshot.Painter for Signal {
 
             // 11. Contact rings.
             if t >= hit {
-                let ru = bloodshot.ramp(t, hit, bloodshot.ms(760))
+                let ru = bloodshot.ramp(t, hit, bloodshot.ms(420))
                 if ru < 1.0 {
-                    let rr = 34.0 + 300.0 * ru
+                    let rr = 34.0 + 280.0 * ru
                     let ra = (1.0 - ru) * 0.9
                     let rc = bloodshot.mix_color(HOT, WARM, ru)
                     let _ = bloodshot.draw_panel_spec(mut v, "ring_a", ui.Rect.new(CX - rr, SPINE_TOP - rr, 2.0 * rr, 2.0 * rr), bloodshot.PanelSpec { radius: rr, fill: ui.Color.clear(), border: bloodshot.with_alpha(rc, ra), border_w: 5.0 * (1.0 - ru) + 1.0 })
                 }
-                let ru2 = bloodshot.ramp(t, hit + bloodshot.ms(130), bloodshot.ms(760))
-                if t >= hit + bloodshot.ms(130) && ru2 < 1.0 {
+                let ru2 = bloodshot.ramp(t, hit + bloodshot.ms(100), bloodshot.ms(360))
+                if t >= hit + bloodshot.ms(100) && ru2 < 1.0 {
                     let rr2 = 28.0 + 220.0 * ru2
                     let ra2 = (1.0 - ru2) * 0.55
                     let _ = bloodshot.draw_panel_spec(mut v, "ring_b", ui.Rect.new(CX - rr2, SPINE_TOP - rr2, 2.0 * rr2, 2.0 * rr2), bloodshot.PanelSpec { radius: rr2, fill: ui.Color.clear(), border: bloodshot.with_alpha(TEAL, ra2), border_w: 3.0 * (1.0 - ru2) + 1.0 })
