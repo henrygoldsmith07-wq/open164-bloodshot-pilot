@@ -74,6 +74,10 @@ priv fn offs32(s: str, pt: f32, face: u8) -> [f32; 32] needs { bloodshot.TextHos
     let out: [f32; 32] = [0.0; 32]
     let n = std.num.min<u64>(v.len(), 32u64)
     for i in 0..n { out[i] = v[i] }
+    if n > 0u64 {
+        let last = n - 1u64
+        out[last] = std.num.max<f32>(out[last], bloodshot.text_w(s, pt, face))
+    }
     out
 }
 
@@ -259,7 +263,7 @@ impl bloodshot.Painter for Signal {
             bloodshot.draw_text_reveal_at(mut v, mut stage, "tag_r", "1080×1920 · 30 FPS", bloodshot.AlignX.Right(1008.0), bloodshot.AlignY.CapCenter(112.0), r.tag_tb, bloodshot.with_alpha(PAPER, 0.55), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.tagr_off)
 
             // 15. Headline.
-            bloodshot.draw_text_reveal_at(mut v, mut stage, "title", "SIGNAL", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(300.0), r.title_tb, PAPER, bloodshot.TextReveal.KerningSnap { at_ns: hit, dur_ns: bloodshot.ms(560), spread_em: 0.26, hot: HOT }, bloodshot.RevealAccent.flash(hit, HOT, bloodshot.ms(420)), t, r.title_off)
+            bloodshot.draw_text_reveal_at(mut v, mut stage, "title", "SIGNAL", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(300.0), r.title_tb, PAPER, bloodshot.TextReveal.SpringPop { at_ns: hit, sp: bloodshot.spring_snappy(), lift_pt: 26.0, hot: HOT }, bloodshot.RevealAccent.flash(hit, HOT, bloodshot.ms(420)), t, r.title_off)
 
             // 16. Subhead: fade + rise.
             let sub_on = bloodshot.ramp(t, g.beat_ns(5), bloodshot.ms(90))
