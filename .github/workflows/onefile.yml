@@ -27,8 +27,15 @@ jobs:
           ls /usr/share/vulkan/icd.d/ || true
           vulkaninfo --summary 2>&1 | head -n 30 || true
 
-      - name: Clone bloodshot (dev)
-        run: git clone --depth 1 --branch dev https://github.com/anomalyco/bloodshot.git bloodshot
+      - name: Clone bloodshot (pinned a2454b24)
+        run: |
+          set -euo pipefail
+          git init bloodshot
+          cd bloodshot
+          git remote add origin https://github.com/anomalyco/bloodshot.git
+          git fetch --depth 1 origin a2454b24e396283a0900486c870aad8540d39dde
+          git checkout FETCH_HEAD
+          git log --oneline -1
 
       - name: Install pinned Blood 0.0.23 toolchain and pkg/
         run: |
