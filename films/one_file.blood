@@ -73,6 +73,7 @@ pub struct Film {
     pub off_frames: [f32; 32]
     pub off_link: [f32; 32]
     pub off_mit: [f32; 32]
+    pub off_end: [f32; 32]
 }
 
 impl bloodshot.Painter for Film {
@@ -176,7 +177,7 @@ impl bloodshot.Painter for Film {
                 let drift = (t - bloodshot.ms(6000)).to_f32() / 1000000000.0 * 480.0
                 for k in 0..10u32 {
                     let fx = 40.0 + k.to_f32() * 190.0 - drift
-                    let edge = ui.clamp01((fx - 20.0) / 90.0) * ui.clamp01((1050.0 - (fx + 150.0)) / 90.0)
+                    let edge = ui.clamp01((fx - 20.0) / 240.0) * ui.clamp01((1050.0 - (fx + 150.0)) / 240.0)
                     let fa = a3 * edge
                     if fa > 0.004 {
                         pill(mut v, "fr$k", fx, 620.0, 150.0, 268.0, 16.0, bloodshot.with_alpha(TILE_BG, 0.9 * fa), bloodshot.with_alpha(DULL, 0.9 * fa), 2.0)
@@ -189,7 +190,7 @@ impl bloodshot.Painter for Film {
             // 8. Act 4 — end card: ONE FILE, the link, MIT.
             let e_in = bloodshot.ramp(t, bloodshot.ms(9000), bloodshot.ms(260))
             if e_in > 0.004 {
-                bloodshot.draw_text_reveal_at(mut v, mut stage, "end", "ONE FILE", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(620.0), r.head_tb, bloodshot.with_alpha(PAPER, 0.95 * e_in), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_one)
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "end", "ONE FILE", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(620.0), r.head_tb, bloodshot.with_alpha(PAPER, 0.95 * e_in), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_end)
                 bloodshot.draw_text_reveal_at(mut v, mut stage, "lnk", "github.com/anomalyco/bloodshot", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(790.0), r.link_tb, bloodshot.with_alpha(HOT, 0.95 * e_in), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_link)
                 bloodshot.draw_text_reveal_at(mut v, mut stage, "mit", "MIT · $0", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(880.0), r.cap_tb, bloodshot.with_alpha(TEAL, 0.95 * e_in), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_mit)
             }
@@ -268,6 +269,7 @@ pub fn one_file_scene() -> bloodshot.Scene<Film> needs { std.sys.Fs, bloodshot.T
             off_frames: offs32("120 FRAMES · 30 FPS", 38.0, ui.FACE_MEDIUM)
             off_link: offs32("github.com/anomalyco/bloodshot", 34.0, ui.FACE_MEDIUM)
             off_mit: offs32("MIT · $0", 38.0, ui.FACE_MEDIUM)
+            off_end: offs32("ONE FILE", 84.0, ui.FACE_SEMIBOLD)
         }
         auto_glide: true
         audio: [bloodshot.AudioClip.single(path)]
