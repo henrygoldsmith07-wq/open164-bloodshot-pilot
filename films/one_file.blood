@@ -1,0 +1,283 @@
+/// One File. A 12-second vertical ident: five rented apps collapse into one file, compile into a 5 MB binary, and render 120 frames.
+namespace bloodshot.one_file
+
+priv const INK: ui.Color = ui.Color.srgb(9u8, 11u8, 16u8, 1.0)
+priv const DULL: ui.Color = ui.Color.srgb(58u8, 66u8, 80u8, 1.0)
+priv const WARM: ui.Color = ui.Color.srgb(255u8, 138u8, 64u8, 1.0)
+priv const HOT: ui.Color = ui.Color.srgb(255u8, 214u8, 150u8, 1.0)
+priv const PAPER: ui.Color = ui.Color.srgb(246u8, 240u8, 226u8, 1.0)
+priv const TEAL: ui.Color = ui.Color.srgb(64u8, 196u8, 190u8, 1.0)
+priv const TOP_BG: ui.Color = ui.Color.srgb(17u8, 22u8, 33u8, 1.0)
+priv const BOT_BG: ui.Color = ui.Color.srgb(5u8, 7u8, 11u8, 1.0)
+priv const POOL_A: ui.Color = ui.Color.srgb(28u8, 48u8, 72u8, 1.0)
+priv const POOL_B: ui.Color = ui.Color.srgb(44u8, 78u8, 104u8, 1.0)
+priv const TILE_BG: ui.Color = ui.Color.srgb(22u8, 29u8, 42u8, 1.0)
+
+priv const CX: f32 = 540.0
+priv const BANDS: u32 = 24u32
+priv const BAND_H: f32 = 80.0
+
+priv fn clock() -> bloodshot.BeatGrid { bloodshot.BeatGrid.new(120.0) }
+
+priv fn disc(mut view: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, r: f32, ink: ui.Color) {
+    let rect = ui.Rect.new(x - r, y - r, 2.0 * r, 2.0 * r)
+    let _ = bloodshot.draw_panel_spec(mut view, key, rect, bloodshot.PanelSpec { radius: r, fill: ink })
+}
+
+priv fn pill(mut view: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w: f32, h: f32, r: f32, fill: ui.Color, border: ui.Color, border_w: f32) {
+    let rect = ui.Rect.new(x, y, w, h)
+    let _ = bloodshot.draw_panel_spec(mut view, key, rect, bloodshot.PanelSpec { radius: r, fill: fill, border: border, border_w: border_w })
+}
+
+priv fn soft_disc(mut view: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, r: f32, ink: ui.Color, alpha: f32, n: u32) {
+    if alpha <= 0.002 { return }
+    let a = alpha / n.to_f32()
+    for k in 0..n {
+        let u = (k + 1u32).to_f32() / n.to_f32()
+        disc(mut view, "${key}_$k", x, y, r * u, bloodshot.with_alpha(ink, a))
+    }
+}
+
+priv fn offs32(s: str, pt: f32, face: u8) -> [f32; 32] needs { bloodshot.TextHost } {
+    let v = bloodshot.exact_char_offsets(s, pt, face)
+    let out: [f32; 32] = [0.0; 32]
+    let n = std.num.min<u64>(v.len(), 32u64)
+    for i in 0..n { out[i] = v[i] }
+    if n > 0u64 {
+        let last = n - 1u64
+        out[last] = std.num.max<f32>(out[last], bloodshot.text_w(s, pt, face))
+    }
+    out
+}
+
+pub struct Film {
+    pub tag_tb: bloodshot.TypeBox
+    pub tile_tb: bloodshot.TypeBox
+    pub mid_tb: bloodshot.TypeBox
+    pub head_tb: bloodshot.TypeBox
+    pub big_tb: bloodshot.TypeBox
+    pub cap_tb: bloodshot.TypeBox
+    pub link_tb: bloodshot.TypeBox
+    pub off_tag_l: [f32; 32]
+    pub off_tag_r: [f32; 32]
+    pub off_edit: [f32; 32]
+    pub off_comp: [f32; 32]
+    pub off_3d: [f32; 32]
+    pub off_mix: [f32; 32]
+    pub off_render: [f32; 32]
+    pub off_one: [f32; 32]
+    pub off_h1: [f32; 32]
+    pub off_compiling: [f32; 32]
+    pub off_5mb: [f32; 32]
+    pub off_binary: [f32; 32]
+    pub off_frames: [f32; 32]
+    pub off_link: [f32; 32]
+    pub off_mit: [f32; 32]
+}
+
+impl bloodshot.Painter for Film {
+    fn draw(r: Film, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let secs = t.to_f32() / 1000000000.0
+        let breath = 0.5 - 0.5 * std.f32.cos(secs * 3.14159265)
+        let root_st = v.style(ui.Style { bg: .Some(INK) })
+        v.stack("root", ui.Box { style: root_st, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade.apple_dark())
+
+            // 1. Background: 24 thin bands, top lighter than bottom, declared as bleed.
+            stage.bleed_begin(v)
+            for i in 0..BANDS {
+                let u = i.to_f32() / (BANDS - 1u32).to_f32()
+                let col = bloodshot.mix_color(TOP_BG, BOT_BG, u)
+                let _ = bloodshot.draw_panel_spec(mut v, "bg$i", ui.Rect.new(0.0, i.to_f32() * BAND_H, 1080.0, BAND_H), bloodshot.PanelSpec { fill: col })
+            }
+            stage.bleed_end(v)
+
+            // 2. Dot grid.
+            for row in 0..13u32 {
+                for col in 0..7u32 {
+                    let x = 90.0 + col.to_f32() * 150.0
+                    let y = 150.0 + row.to_f32() * 135.0
+                    disc(mut v, "dot${row}_${col}", x, y, 2.0, bloodshot.with_alpha(DULL, 0.22))
+                }
+            }
+
+            // 3. Edge ruler ticks.
+            for k in 0..23u32 {
+                let y = 80.0 + k.to_f32() * 80.0
+                let long = k % 3u32 == 0u32
+                let len = if long { 20.0 } else { 11.0 }
+                let a = if long { 0.26 } else { 0.14 }
+                let _ = bloodshot.draw_panel_spec(mut v, "rl$k", ui.Rect.new(36.0, y - 1.0, len, 2.0), bloodshot.PanelSpec { radius: 1.0, fill: bloodshot.with_alpha(DULL, a) })
+                let _ = bloodshot.draw_panel_spec(mut v, "rr$k", ui.Rect.new(1044.0 - len, y - 1.0, len, 2.0), bloodshot.PanelSpec { radius: 1.0, fill: bloodshot.with_alpha(DULL, a) })
+            }
+
+            // 4. Ambient pools + top glow, breathing so the frame never freezes.
+            soft_disc(mut v, "pool_a", CX, 980.0, 470.0, POOL_A, 0.40 + 0.14 * breath, 22)
+            soft_disc(mut v, "pool_b", CX, 980.0, 290.0, POOL_B, 0.30 + 0.12 * breath, 16)
+            soft_disc(mut v, "top_glow", CX, 300.0, 430.0, POOL_B, 0.16 + 0.18 * breath, 18)
+
+            // 5. Act 1 — five app tiles, then one file.
+            let tiles_in = 0.30 + 0.70 * bloodshot.ramp(t, 0u64, bloodshot.ms(150))
+            let tiles_out = 1.0 - bloodshot.ramp(t, bloodshot.ms(980), bloodshot.ms(260))
+            let tiles_a = tiles_in * tiles_out
+            if tiles_a > 0.004 {
+                for i in 0..5u32 {
+                    let tx = 100.0 + i.to_f32() * 180.0
+                    pill(mut v, "tile$i", tx, 636.0, 160.0, 64.0, 16.0, bloodshot.with_alpha(TILE_BG, 0.92 * tiles_a), bloodshot.with_alpha(DULL, 0.9 * tiles_a), 2.0)
+                }
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "t0", "EDIT", bloodshot.AlignX.Center(180.0), bloodshot.AlignY.CapCenter(668.0), r.tile_tb, bloodshot.with_alpha(PAPER, 0.9 * tiles_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_edit)
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "t1", "COMP", bloodshot.AlignX.Center(360.0), bloodshot.AlignY.CapCenter(668.0), r.tile_tb, bloodshot.with_alpha(PAPER, 0.9 * tiles_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_comp)
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "t2", "3D", bloodshot.AlignX.Center(540.0), bloodshot.AlignY.CapCenter(668.0), r.tile_tb, bloodshot.with_alpha(PAPER, 0.9 * tiles_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_3d)
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "t3", "MIX", bloodshot.AlignX.Center(720.0), bloodshot.AlignY.CapCenter(668.0), r.tile_tb, bloodshot.with_alpha(PAPER, 0.9 * tiles_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_mix)
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "t4", "RENDER", bloodshot.AlignX.Center(900.0), bloodshot.AlignY.CapCenter(668.0), r.tile_tb, bloodshot.with_alpha(PAPER, 0.9 * tiles_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_render)
+            }
+            let one_in = bloodshot.ramp(t, bloodshot.ms(1150), bloodshot.ms(220))
+            let one_out = 1.0 - bloodshot.ramp(t, bloodshot.ms(2650), bloodshot.ms(260))
+            let one_a = one_in * one_out
+            if one_a > 0.004 {
+                pill(mut v, "onefile", CX - 250.0, 650.0, 500.0, 100.0, 28.0, bloodshot.with_alpha(TILE_BG, 0.95 * one_a), bloodshot.with_alpha(HOT, 0.8 * one_a), 2.5)
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "onel", "ONE FILE", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(702.0), r.mid_tb, bloodshot.with_alpha(PAPER, 0.95 * one_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_one)
+            }
+            let h1_in = bloodshot.ramp(t, bloodshot.ms(1500), bloodshot.ms(200))
+            let h1_out = 1.0 - bloodshot.ramp(t, bloodshot.ms(2780), bloodshot.ms(220))
+            let h1_a = h1_in * h1_out
+            if h1_a > 0.004 {
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "h1", "5 APPS → 1 FILE", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(390.0), r.head_tb, bloodshot.with_alpha(PAPER, 0.95 * h1_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_h1)
+            }
+
+            // 6. Act 2 — compile: a 1.5 s rail, then the 5 MB reveal.
+            let a2_in = bloodshot.ramp(t, bloodshot.ms(3000), bloodshot.ms(200))
+            let a2_out = 1.0 - bloodshot.ramp(t, bloodshot.ms(5750), bloodshot.ms(250))
+            let a2 = a2_in * a2_out
+            let prog = bloodshot.ramp(t, bloodshot.ms(3150), bloodshot.ms(1500))
+            if a2 > 0.004 {
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "comp", "COMPILING", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(420.0), r.cap_tb, bloodshot.with_alpha(PAPER, 0.85 * a2), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_compiling)
+                pill(mut v, "rail_t", CX - 300.0, 860.0, 600.0, 14.0, 7.0, bloodshot.with_alpha(DULL, 0.45 * a2), ui.Color.clear(), 0.0)
+                if prog > 0.01 {
+                    let fw = 600.0 * prog
+                    pill(mut v, "rail_f", CX - 300.0, 860.0, fw, 14.0, 7.0, bloodshot.with_alpha(bloodshot.mix_color(WARM, HOT, prog), 0.95 * a2), ui.Color.clear(), 0.0)
+                    disc(mut v, "rail_h", CX - 300.0 + fw, 867.0, 11.0, bloodshot.with_alpha(HOT, 0.9 * a2))
+                }
+            }
+            let mb_in = bloodshot.ramp(t, bloodshot.ms(4600), bloodshot.ms(200))
+            let mb_out = 1.0 - bloodshot.ramp(t, bloodshot.ms(5750), bloodshot.ms(250))
+            let mb_a = mb_in * mb_out
+            if mb_a > 0.004 {
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "mb", "5 MB", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(630.0), r.big_tb, bloodshot.with_alpha(HOT, 0.96 * mb_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_5mb)
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "bin", "ONE BINARY · NO RUNTIME", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(1010.0), r.cap_tb, bloodshot.with_alpha(PAPER, 0.9 * mb_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_binary)
+            }
+
+            // 7. Act 3 — filmstrip: frames drift left at 480 px/s, fading at the edges.
+            let a3_in = bloodshot.ramp(t, bloodshot.ms(6000), bloodshot.ms(200))
+            let a3_out = 1.0 - bloodshot.ramp(t, bloodshot.ms(8700), bloodshot.ms(250))
+            let a3 = a3_in * a3_out
+            if a3 > 0.004 {
+                let drift = (t - bloodshot.ms(6000)).to_f32() / 1000000000.0 * 480.0
+                for k in 0..10u32 {
+                    let fx = 40.0 + k.to_f32() * 190.0 - drift
+                    let edge = ui.clamp01((fx - 20.0) / 90.0) * ui.clamp01((1050.0 - (fx + 150.0)) / 90.0)
+                    let fa = a3 * edge
+                    if fa > 0.004 {
+                        pill(mut v, "fr$k", fx, 620.0, 150.0, 268.0, 16.0, bloodshot.with_alpha(TILE_BG, 0.9 * fa), bloodshot.with_alpha(DULL, 0.9 * fa), 2.0)
+                        pill(mut v, "frb$k", fx + 14.0, 640.0, 122.0, 10.0, 5.0, bloodshot.with_alpha(bloodshot.mix_color(WARM, HOT, 0.5), 0.85 * fa), ui.Color.clear(), 0.0)
+                    }
+                }
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "frm", "120 FRAMES · 30 FPS", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(1010.0), r.cap_tb, bloodshot.with_alpha(PAPER, 0.9 * a3), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_frames)
+            }
+
+            // 8. Act 4 — end card: ONE FILE, the link, MIT.
+            let e_in = bloodshot.ramp(t, bloodshot.ms(9000), bloodshot.ms(260))
+            if e_in > 0.004 {
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "end", "ONE FILE", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(620.0), r.head_tb, bloodshot.with_alpha(PAPER, 0.95 * e_in), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_one)
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "lnk", "github.com/anomalyco/bloodshot", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(790.0), r.link_tb, bloodshot.with_alpha(HOT, 0.95 * e_in), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_link)
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "mit", "MIT · $0", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(880.0), r.cap_tb, bloodshot.with_alpha(TEAL, 0.95 * e_in), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_mit)
+            }
+
+            // 9. Corner tags.
+            bloodshot.draw_text_reveal_at(mut v, mut stage, "tag_l", "OPEN-164 · FILM", bloodshot.AlignX.Left(72.0), bloodshot.AlignY.CapCenter(112.0), r.tag_tb, bloodshot.with_alpha(PAPER, 0.55), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_tag_l)
+            bloodshot.draw_text_reveal_at(mut v, mut stage, "tag_r", "1080×1920 · 30 FPS", bloodshot.AlignX.Right(1008.0), bloodshot.AlignY.CapCenter(112.0), r.tag_tb, bloodshot.with_alpha(PAPER, 0.55), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_tag_r)
+        }
+    }
+}
+
+pub fn one_file_scene() -> bloodshot.Scene<Film> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let g = clock()
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("Apps")
+    seq.seek(g.beat_ns(2))
+    let _ = seq.beat("One file")
+    seq.seek(g.beat_ns(6))
+    let _ = seq.beat("Compile")
+    seq.seek(g.beat_ns(12))
+    let _ = seq.beat("Frames")
+    seq.seek(g.beat_ns(18))
+    let _ = seq.beat("Link")
+    seq.seek(g.beat_ns(24))
+    let track = audio.sfx.Track.new(g.beat_ns(24), 48000u32)
+    track.add_harmonic_tick(g.beat_s(1), 440.0, -0.30, -20.0)
+    track.add_harmonic_tick(g.beat_s(3), 554.0, 0.25, -22.0)
+    track.add_anticipation_riser(g.beat_s(4), 0.6, -23.0)
+    track.add_cinema_impact(g.beat_s(4), 0.8, -12.0)
+    track.add_harmonic_tick(g.beat_s(6), 660.0, -0.20, -21.0)
+    track.add_anticipation_riser(g.beat_s(8), 0.6, -23.0)
+    track.add_cinema_impact(g.beat_s(8), 0.8, -12.0)
+    track.add_harmonic_tick(g.beat_s(10), 740.0, 0.20, -21.0)
+    track.add_harmonic_tick(g.beat_s(12), 880.0, -0.15, -20.0)
+    track.add_harmonic_tick(g.beat_s(14), 990.0, 0.15, -21.0)
+    track.add_anticipation_riser(g.beat_s(16), 0.6, -23.0)
+    track.add_cinema_impact(g.beat_s(16), 0.8, -12.0)
+    track.add_cinema_impact(g.beat_s(18), 1.0, -11.0)
+    track.add_harmonic_tick(g.beat_s(18), 1100.0, -0.20, -19.0)
+    track.add_harmonic_tick(g.beat_s(20), 1320.0, 0.20, -21.0)
+    track.add_harmonic_tick(g.beat_s(22), 1480.0, -0.10, -23.0)
+    let path = "target/one_file.wav"
+    bloodshot.write_wav_i16(path, track.master_clean(-21.5, -2.5))?
+    bloodshot.Scene<Film> {
+        title: "One File"
+        duration_ns: g.beat_ns(24)
+        tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(1080u32)
+            height_px: bloodshot.EvenPx(1920u32)
+            fps: bloodshot.Fps(30u32)
+            scale: bloodshot.BackingScale.OneX
+            shutter_samples: bloodshot.SubSamples(8u8)
+            shutter_deg: bloodshot.ShutterDeg(180u16)
+        }
+        rig: Film {
+            tag_tb: bloodshot.TypeBox.measure(22.0, ui.FACE_MEDIUM)
+            tile_tb: bloodshot.TypeBox.measure(26.0, ui.FACE_MEDIUM)
+            mid_tb: bloodshot.TypeBox.measure(64.0, ui.FACE_SEMIBOLD)
+            head_tb: bloodshot.TypeBox.measure(84.0, ui.FACE_SEMIBOLD)
+            big_tb: bloodshot.TypeBox.measure(180.0, ui.FACE_SEMIBOLD)
+            cap_tb: bloodshot.TypeBox.measure(38.0, ui.FACE_MEDIUM)
+            link_tb: bloodshot.TypeBox.measure(34.0, ui.FACE_MEDIUM)
+            off_tag_l: offs32("OPEN-164 · FILM", 22.0, ui.FACE_MEDIUM)
+            off_tag_r: offs32("1080×1920 · 30 FPS", 22.0, ui.FACE_MEDIUM)
+            off_edit: offs32("EDIT", 26.0, ui.FACE_MEDIUM)
+            off_comp: offs32("COMP", 26.0, ui.FACE_MEDIUM)
+            off_3d: offs32("3D", 26.0, ui.FACE_MEDIUM)
+            off_mix: offs32("MIX", 26.0, ui.FACE_MEDIUM)
+            off_render: offs32("RENDER", 26.0, ui.FACE_MEDIUM)
+            off_one: offs32("ONE FILE", 64.0, ui.FACE_SEMIBOLD)
+            off_h1: offs32("5 APPS → 1 FILE", 84.0, ui.FACE_SEMIBOLD)
+            off_compiling: offs32("COMPILING", 38.0, ui.FACE_MEDIUM)
+            off_5mb: offs32("5 MB", 180.0, ui.FACE_SEMIBOLD)
+            off_binary: offs32("ONE BINARY · NO RUNTIME", 38.0, ui.FACE_MEDIUM)
+            off_frames: offs32("120 FRAMES · 30 FPS", 38.0, ui.FACE_MEDIUM)
+            off_link: offs32("github.com/anomalyco/bloodshot", 34.0, ui.FACE_MEDIUM)
+            off_mit: offs32("MIT · $0", 38.0, ui.FACE_MEDIUM)
+        }
+        auto_glide: true
+        audio: [bloodshot.AudioClip.single(path)]
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        try { bloodshot.run_cli(one_file_scene()?) } catch {
+            e => { std.sys.Stdio.eprintln("One File: ${e.detail}"); 1u8 }
+        }
+    }
+}
