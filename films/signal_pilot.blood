@@ -289,7 +289,7 @@ impl bloodshot.Painter for Signal {
             let foot_on = bloodshot.ramp(t, g.beat_ns(6), bloodshot.ms(90))
             let foot_up = 1.0 - bloodshot.ramp(t, g.beat_ns(6), bloodshot.ms(380))
             if foot_on > 0.004 {
-                bloodshot.draw_text_reveal_at(mut v, mut stage, "foot", "Rendered in Blood · no runtime", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(1742.0 + 18.0 * foot_up * foot_up), r.foot_tb, bloodshot.with_alpha(PAPER, 0.62 * foot_on), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.foot_off)
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "foot", "Rendered in Blood · 5 MB binary", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(1742.0 + 18.0 * foot_up * foot_up), r.foot_tb, bloodshot.with_alpha(PAPER, 0.62 * foot_on), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.foot_off)
             }
         }
     }
@@ -339,7 +339,7 @@ pub fn signal_pilot_scene() -> bloodshot.Scene<Signal> needs { std.sys.Fs, blood
             title_off: offs32("SIGNAL", 156.0, ui.FACE_SEMIBOLD)
             sub_off: offs32("ONE BINARY · 120 FRAMES", 34.0, ui.FACE_MEDIUM)
             badge_off: offs32("BLOODSHOT 0.1.1 · MIT", 26.0, ui.FACE_MEDIUM)
-            foot_off: offs32("Rendered in Blood · no runtime", 24.0, ui.FACE_REGULAR)
+            foot_off: offs32("Rendered in Blood · 5 MB binary", 24.0, ui.FACE_REGULAR)
             tagl_off: offs32("OPEN-164 · PILOT", 22.0, ui.FACE_MEDIUM)
             tagr_off: offs32("1080×1920 · 30 FPS", 22.0, ui.FACE_MEDIUM)
             st0_off: offs32("STANDBY", 22.0, ui.FACE_MEDIUM)

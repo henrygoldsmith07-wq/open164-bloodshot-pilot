@@ -166,7 +166,7 @@ impl bloodshot.Painter for Film {
             let mb_a = mb_in * mb_out
             if mb_a > 0.004 {
                 bloodshot.draw_text_reveal_at(mut v, mut stage, "mb", "5 MB", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(630.0), r.big_tb, bloodshot.with_alpha(HOT, 0.96 * mb_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_5mb)
-                bloodshot.draw_text_reveal_at(mut v, mut stage, "bin", "ONE BINARY · NO RUNTIME", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(1010.0), r.cap_tb, bloodshot.with_alpha(PAPER, 0.9 * mb_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_binary)
+                bloodshot.draw_text_reveal_at(mut v, mut stage, "bin", "ONE BINARY · ONE FILE", bloodshot.AlignX.Center(CX), bloodshot.AlignY.CapCenter(1010.0), r.cap_tb, bloodshot.with_alpha(PAPER, 0.9 * mb_a), bloodshot.TextReveal.Instant, bloodshot.RevealAccent.none(), t, r.off_binary)
             }
 
             // 7. Act 3 — filmstrip: frames drift left at 480 px/s, fading at the edges.
@@ -265,7 +265,7 @@ pub fn one_file_scene() -> bloodshot.Scene<Film> needs { std.sys.Fs, bloodshot.T
             off_h1: offs32("5 APPS → 1 FILE", 84.0, ui.FACE_SEMIBOLD)
             off_compiling: offs32("COMPILING", 38.0, ui.FACE_MEDIUM)
             off_5mb: offs32("5 MB", 180.0, ui.FACE_SEMIBOLD)
-            off_binary: offs32("ONE BINARY · NO RUNTIME", 38.0, ui.FACE_MEDIUM)
+            off_binary: offs32("ONE BINARY · ONE FILE", 38.0, ui.FACE_MEDIUM)
             off_frames: offs32("120 FRAMES · 30 FPS", 38.0, ui.FACE_MEDIUM)
             off_link: offs32("github.com/anomalyco/bloodshot", 34.0, ui.FACE_MEDIUM)
             off_mit: offs32("MIT · $0", 38.0, ui.FACE_MEDIUM)
